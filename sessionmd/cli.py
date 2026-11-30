@@ -12,8 +12,22 @@ from .watch import detach, stop, watch, worker
 
 
 def arguments():
-    p = argparse.ArgumentParser(prog='sessionmd', description='Read-only native histories → private project-local Markdown.',
-        epilog='Run init first. Only attributable persisted dialogue is exported. See README for format limitations.')
+    p = argparse.ArgumentParser(
+        prog='sessionmd',
+        description='Read-only native histories → private project-local Markdown.',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Watcher commands for the current project:
+  sessionmd init             Set up the project before the first sync or watch
+  sessionmd watch            Watch in this terminal until you press Ctrl-C
+  sessionmd watch --detach   Watch in the background after closing this terminal
+  sessionmd status           Check whether the watcher is running
+  sessionmd stop             Stop the detached watcher for this project
+
+To switch to the background, press Ctrl-C and restart with --detach.
+Run 'sessionmd watch --help' for all watcher options.
+
+Only attributable persisted dialogue is exported. See README for format limitations.""",
+    )
     p.add_argument('--project', help='explicit project root (default: configured ancestor, Git root, then cwd)')
     subs = p.add_subparsers(dest='command', required=True)
     for name, help_text in [('init', 'create private output and configure local Git exclusion'),
@@ -38,7 +52,8 @@ def arguments():
         if name == 'sync':
             s.add_argument('--dry-run', action='store_true', help='report changes without writing')
         if name == 'watch':
-            s.add_argument('--detach', action='store_true', help='start a local background worker')
+            s.add_argument('--detach', action='store_true',
+                           help='return to the shell and keep watching in the background')
             s.add_argument('--poll-only', action='store_true', help='disable filesystem notifications')
             s.add_argument('--poll-interval', type=float, default=30, metavar='SECONDS', help='reconciliation interval (default 30)')
             s.add_argument('--worker-token', help=argparse.SUPPRESS)
