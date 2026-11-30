@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"example","cwd":"/research/oscillator"}
+{"type":"message","id":"question","parentId":null,"message":{"role":"user","content":"What is the oscillator energy spacing?"}}
+{"type":"message","id":"answer","parentId":"question","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"For angular frequency \\(\\omega\\), the energy levels and their spacing are\n\n\\[\n\\begin{aligned}\nE_n &= \\hbar\\omega\\left(n+\\frac{1}{2}\\right), \\\\\nE_{n+1}-E_n &= \\hbar\\omega.\n\\end{aligned}\n\\]\n\nThe code sample should remain literal:\n\n```python\nprint(r\"\\(\\omega\\)\")\n```"}]}}

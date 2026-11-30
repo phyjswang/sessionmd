@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+dist/
+*.egg-info/
+.DS_Store
+
+# Private exports and project settings when testing in this checkout.
+/.sessions/
+/sessions/
+/.sessionmd.json

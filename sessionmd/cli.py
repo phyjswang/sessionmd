@@ -1,0 +1,110 @@
+import argparse
+import json
+import math
+import re
+import sys
+
+from .model import Problem
+from .project import PROVIDERS, project_at, root_for
+from .storage import busy, lock
+from .sync import manifest, reconcile
+from .watch import detach, stop, watch, worker
+
+
+def arguments():
+    p = argparse.ArgumentParser(prog='sessionmd', description='Read-only native histories → private project-local Markdown.',
+        epilog='Run init first. Only attributable persisted dialogue is exported. See README for format limitations.')
+    p.add_argument('--project', help='explicit project root (default: configured ancestor, Git root, then cwd)')
+    subs = p.add_subparsers(dest='command', required=True)
+    for name, help_text in [('init', 'create private output and configure local Git exclusion'),
+                            ('sync', 'backfill and update once'), ('watch', 'backfill then follow changes'),
+                            ('status', 'show worker and last scan results'), ('stop', 'stop this detached watcher')]:
+        s = subs.add_parser(name, help=help_text)
+        s.add_argument('--project', default=argparse.SUPPRESS, help='explicit project root')
+        if name == 'init':
+            s.add_argument('--output', help='initial project-relative output (default .sessions)')
+        if name in ('sync', 'watch'):
+            s.add_argument('--agent', choices=(*PROVIDERS, 'all'), default='all')
+            s.add_argument('--timestamps', action=argparse.BooleanOptionalAction, default=None,
+                           help='show recorded message times in UTC (default: project setting, initially off)')
+            view = s.add_mutually_exclusive_group()
+            view.add_argument('--final-replies-only', action='store_true',
+                              help='include user prompts and recognized final replies (default)')
+            view.add_argument('--include-intermediate', dest='final_replies_only', action='store_false',
+                              help='also include visible assistant progress messages, but not tool traces')
+            s.set_defaults(final_replies_only=True)
+        if name == 'status':
+            s.add_argument('--verbose', action='store_true', help='include store paths and sources with scan issues')
+        if name == 'sync':
+            s.add_argument('--dry-run', action='store_true', help='report changes without writing')
+        if name == 'watch':
+            s.add_argument('--detach', action='store_true', help='start a local background worker')
+            s.add_argument('--poll-only', action='store_true', help='disable filesystem notifications')
+            s.add_argument('--poll-interval', type=float, default=30, metavar='SECONDS', help='reconciliation interval (default 30)')
+            s.add_argument('--worker-token', help=argparse.SUPPRESS)
+    return p.parse_args()
+
+
+def main():
+    a = arguments()
+    try:
+        root = root_for(a.project)
+        config_error = False
+        try:
+            project = project_at(root, getattr(a, 'output', None), a.command == 'init',
+                                 lifecycle_only=a.command == 'stop')
+        except Problem as exc:
+            if a.command != 'status':
+                raise
+            project = project_at(root, lifecycle_only=True)
+            config_error = True
+            print(f'Configuration: {exc}', file=sys.stderr)
+        if getattr(a, 'timestamps', None) is not None:
+            project.timestamps = a.timestamps
+        print(f'Project: {project.root}', flush=True)
+        agents = PROVIDERS if getattr(a, 'agent', 'all') == 'all' else (a.agent,)
+        if a.command == 'init':
+            print(f'Output: {project.output}\nGit ignore cannot protect tracked files or forced adds.')
+        elif a.command == 'sync':
+            if a.dry_run:
+                result = reconcile(project, agents, dry=True, final_replies_only=a.final_replies_only)
+            else:
+                with lock(project.state / 'writer.lock'):
+                    result = reconcile(project, agents, final_replies_only=a.final_replies_only)
+            changes, failures, state = result
+            print(f'{changes} export(s) {"would change" if a.dry_run else "changed"}.')
+            for k in agents:
+                print(k, json.dumps(state['agents'][k]))
+            return int(bool(failures))
+        elif a.command == 'status':
+            info = worker(project)
+            status = ('detached' if info.get('detached') else 'foreground') if info else (
+                'writer busy' if busy(project.state / 'writer.lock') else 'stopped')
+            state = manifest(project)
+            print(f'Output: {project.output}\nWorker: {status}\nLast scan: {state.get("last_scan", "never")}\nLast successful sync: {state.get("last_success", "never")}')
+            if a.verbose and 'settings' in info:
+                print('Worker settings:', json.dumps(info['settings']))
+            for k in PROVIDERS:
+                print(k, json.dumps(state['agents'].get(k, 'not scanned')))
+                if a.verbose:
+                    if not config_error:
+                        print('  roots:', json.dumps([str(p) for p in project.stores[k]]))
+                    for source, record in state['sources'].get(k, {}).items():
+                        if 'issue' in record:
+                            print(' ', json.dumps(source), record['issue'])
+            return int(config_error)
+        elif a.command == 'stop':
+            print(stop(project))
+        else:
+            if not math.isfinite(a.poll_interval) or a.poll_interval <= 0:
+                raise Problem('poll interval must be positive and finite')
+            if a.worker_token and not re.fullmatch('[0-9a-f]{48}', a.worker_token):
+                raise Problem('invalid worker token')
+            if a.detach:
+                print(f'Detached worker PID: {detach(project, a)}')
+            else:
+                watch(project, agents, a.poll_interval, a.poll_only, a.worker_token, final_replies_only=a.final_replies_only)
+    except (Problem, OSError) as e:
+        print('sessionmd:', e.strerror if isinstance(e, OSError) else str(e), file=sys.stderr)
+        return 1
+    return 0

@@ -1,0 +1,12 @@
+{"type":"session_meta","payload":{"id":"thread","timestamp":"2026-01-02T03:04:05Z","cwd":"__CWD__","forked_from_id":"parent"}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"PRIVATE CONTEXT"}]}}
+{"timestamp":"2026-01-02T03:04:06Z","type":"event_msg","payload":{"type":"user_message","message":"Derive the energy."}}
+{"timestamp":"2026-01-02T03:04:07Z","type":"event_msg","payload":{"type":"agent_message","message":"First choose a basis."}}
+{"timestamp":"2026-01-02T03:04:08Z","type":"event_msg","payload":{"type":"task_complete","last_agent_message":"The energy is \\(E=mc^2\\)."}}
+{"timestamp":"2026-01-02T03:04:09Z","type":"event_msg","payload":{"type":"task_complete","last_agent_message":"The energy is \\(E=mc^2\\)."}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"u2","content":[{"type":"text","text":"Show the units."}]}}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Joules."}]}}
+{"timestamp":"2026-01-02T03:04:12.123456789Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"a2","content":[{"type":"Text","text":"Joules."}],"phase":"final_answer"}}}
+{"timestamp":"2026-01-02T03:04:13Z","type":"event_msg","payload":{"type":"task_complete","last_agent_message":"Joules."}}

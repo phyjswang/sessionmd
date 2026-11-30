@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sessionmd"
+version = "0.1.0"
+description = "Private, project-local Markdown archives of native coding agent conversations"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+keywords = ["markdown", "codex", "antigravity", "pi", "coding-agent", "session-archive"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Documentation",
+    "Topic :: Utilities",
+]
+dependencies = ["PyYAML>=6.0.2,<7", "watchdog>=6,<7"]
+
+[project.urls]
+Repository = "https://github.com/phyjswang/sessionmd"
+Issues = "https://github.com/phyjswang/sessionmd/issues"
+
+[project.scripts]
+sessionmd = "sessionmd.cli:main"
+
+[tool.hatch.build.targets.sdist]
+include = ["/sessionmd", "/tests", "/docs", "/contrib", "/CONTRIBUTING.md", "/uv.lock", "/README.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md"]
