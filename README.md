@@ -20,6 +20,22 @@ sessionmd --help
 
 If the shell can't find `sessionmd`, run `uv tool update-shell` and open a new terminal. If you already use pipx, `pipx install .` is an alternative. Installation may download dependencies; the installed CLI works offline.
 
+### Update from GitHub
+
+If you used the GitHub install command above, run this from any directory to get the latest commit on the default branch, even when the package version stays the same.
+
+```sh
+uv tool upgrade sessionmd
+```
+
+If you installed with `uv tool install .` from a local copy, you can switch that installation to GitHub once, then use the upgrade command above for future updates.
+
+```sh
+uv tool install --force git+https://github.com/phyjswang/sessionmd
+```
+
+Restart any running watchers to use the updated code. In each watched project, use `sessionmd stop` for a detached watcher or Ctrl-C for a foreground watcher, then repeat your original watch command with the same options.
+
 ## Use it in a project
 
 Switch to the project whose conversations you want to export, not the `sessionmd` source folder:

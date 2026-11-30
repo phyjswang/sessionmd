@@ -26,6 +26,8 @@ def arguments():
 To switch to the background, press Ctrl-C and restart with --detach.
 Run 'sessionmd watch --help' for all watcher options.
 
+For uv tool installs from GitHub, update with 'uv tool upgrade sessionmd'.
+
 Only attributable persisted dialogue is exported. See README for format limitations.""",
     )
     p.add_argument('--project', help='explicit project root (default: configured ancestor, Git root, then cwd)')
