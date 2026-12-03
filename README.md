@@ -36,7 +36,13 @@ If you installed with `uv tool install .` from a local copy, you can switch that
 uv tool install --force git+https://github.com/phyjswang/sessionmd
 ```
 
-Restart any running watchers to use the updated code. In each watched project, use `sessionmd stop` for a detached watcher or Ctrl-C for a foreground watcher, then repeat your original watch command with the same options.
+Running watchers keep using the old code. After updating, run this in each project with a detached watcher:
+
+```sh
+sessionmd restart --detach
+```
+
+`restart` stops the project's detached watcher (if any), then starts a new watcher. No separate `sync` is needed: the new watcher backfills on startup. Supply any watch flags you want to keep, such as `--agent pi` or `--poll-only`; the old flags are not inherited. With `--detach`, the command confirms startup, not completion of the backfill. Without it, the new watcher runs in the foreground. If the old watcher is in the foreground, press Ctrl-C in its terminal first.
 
 ## Use it in a project
 

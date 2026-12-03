@@ -34,6 +34,35 @@ class Watch(Sandbox):
         append(path, {'timestamp': '2026-01-03T04:05:06Z', **event('Another reply.')})
         until(lambda: '## Assistant — 2026-01-03 04:05:06 UTC\n\nAnother reply.' in out.read_text())
 
+    def test_restart_replaces_detached_worker_and_backfills_with_new_flags(self):
+        self.write_codex()
+        self.start('--include-intermediate', '--poll-only', '--poll-interval', '60')
+        out, = self.project.output.glob('codex/*.md')
+        self.assertIn('First choose a basis.', out.read_text())
+        worker_file = self.project.state / 'worker.json'
+        old_token = json.loads(worker_file.read_text())['token']
+
+        self.cli('restart', '--detach', '--timestamps')
+        new = json.loads(worker_file.read_text())
+        self.assertNotEqual(new['token'], old_token)
+        self.assertTrue(new['detached'])
+        self.assertTrue(new['settings']['final_replies_only'])
+        until(lambda: ' UTC' in out.read_text())
+        self.assertNotIn('First choose a basis.', out.read_text())
+
+    def test_invalid_restart_leaves_detached_watcher_running(self):
+        self.start('--poll-only')
+        worker_file = self.project.state / 'worker.json'
+        before = worker_file.read_bytes()
+        result = self.cli('restart', '--detach', '--poll-interval', 'nan', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('poll interval', result.stderr)
+        save(self.project.state / 'config.json', {'version': 1, 'timestamps': 'invalid'})
+        result = self.cli('restart', '--detach', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('timestamps', result.stderr)
+        self.assertEqual(worker_file.read_bytes(), before)
+
     def test_new_store_after_startup(self):
         self.store.rmdir()
         self.start('--poll-interval', '60')
@@ -76,10 +105,13 @@ class Watch(Sandbox):
         self.assertEqual(out.read_text().count('Edited reply.'), 1)
 
     def test_foreground_crash_releases_lock_and_stale_pid_is_never_signaled(self):
-        p = subprocess.Popen([sys.executable, '-m', 'sessionmd', 'watch', '--agent', 'codex', '--poll-only'],
+        p = subprocess.Popen([sys.executable, '-m', 'sessionmd', 'restart', '--agent', 'codex', '--poll-only'],
                              cwd=self.root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             until(lambda: (self.project.state / 'worker.json').exists())
+            result = self.cli('restart', '--detach', check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('stop with Ctrl-C', result.stderr)
             self.assertNotEqual(self.cli('stop', check=False).returncode, 0)
         finally:
             p.kill(); p.wait(timeout=5)

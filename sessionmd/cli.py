@@ -21,6 +21,7 @@ def arguments():
   sessionmd init             Set up the project before the first sync or watch
   sessionmd watch            Watch in this terminal until you press Ctrl-C
   sessionmd watch --detach   Watch in the background after closing this terminal
+  sessionmd restart --detach Replace a detached watcher after an update (or start one)
   sessionmd status           Check whether the watcher is running
   sessionmd stop             Stop the detached watcher for this project
 
@@ -35,15 +36,16 @@ Only attributable persisted dialogue is exported. See README for format limitati
     subs = p.add_subparsers(dest='command', required=True)
     subs.add_parser('update', help='upgrade the uv tool installation of sessionmd',
                     description="Run 'uv tool upgrade sessionmd' using the original install source. "
-                                "No project is needed. Restart running watchers after upgrading.")
+                                "No project is needed. Run 'sessionmd restart --detach' in each detached watcher's project afterward.")
     for name, help_text in [('init', 'create private output and configure local Git exclusion'),
                             ('sync', 'backfill and update once'), ('watch', 'backfill then follow changes'),
+                            ('restart', 'stop any detached watcher, then watch with the supplied options'),
                             ('status', 'show worker and last scan results'), ('stop', 'stop this detached watcher')]:
         s = subs.add_parser(name, help=help_text)
         s.add_argument('--project', default=argparse.SUPPRESS, help='explicit project root')
         if name == 'init':
             s.add_argument('--output', help='initial project-relative output (default .sessions)')
-        if name in ('sync', 'watch'):
+        if name in ('sync', 'watch', 'restart'):
             s.add_argument('--agent', choices=(*PROVIDERS, 'all'), default='all')
             s.add_argument('--timestamps', action=argparse.BooleanOptionalAction, default=None,
                            help='show recorded message times in UTC (default: project setting, initially off)')
@@ -57,11 +59,12 @@ Only attributable persisted dialogue is exported. See README for format limitati
             s.add_argument('--verbose', action='store_true', help='include store paths and sources with scan issues')
         if name == 'sync':
             s.add_argument('--dry-run', action='store_true', help='report changes without writing')
-        if name == 'watch':
+        if name in ('watch', 'restart'):
             s.add_argument('--detach', action='store_true',
                            help='return to the shell and keep watching in the background')
             s.add_argument('--poll-only', action='store_true', help='disable filesystem notifications')
             s.add_argument('--poll-interval', type=float, default=30, metavar='SECONDS', help='reconciliation interval (default 30)')
+        if name == 'watch':
             s.add_argument('--worker-token', help=argparse.SUPPRESS)
     return p.parse_args()
 
@@ -124,12 +127,15 @@ def main():
         else:
             if not math.isfinite(a.poll_interval) or a.poll_interval <= 0:
                 raise Problem('poll interval must be positive and finite')
-            if a.worker_token and not re.fullmatch('[0-9a-f]{48}', a.worker_token):
+            token = getattr(a, 'worker_token', None)
+            if token and not re.fullmatch('[0-9a-f]{48}', token):
                 raise Problem('invalid worker token')
+            if a.command == 'restart':
+                print(stop(project), flush=True)
             if a.detach:
                 print(f'Detached worker PID: {detach(project, a)}')
             else:
-                watch(project, agents, a.poll_interval, a.poll_only, a.worker_token, final_replies_only=a.final_replies_only)
+                watch(project, agents, a.poll_interval, a.poll_only, token, final_replies_only=a.final_replies_only)
     except (Problem, OSError) as e:
         print('sessionmd:', e.strerror if isinstance(e, OSError) else str(e), file=sys.stderr)
         return 1
