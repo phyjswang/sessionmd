@@ -18,15 +18,17 @@ uv tool install .
 sessionmd --help
 ```
 
-If the shell can't find `sessionmd`, run `uv tool update-shell` and open a new terminal. If you already use pipx, `pipx install .` is an alternative. Installation may download dependencies; the installed CLI works offline.
+If the shell can't find `sessionmd`, run `uv tool update-shell` and open a new terminal. If you already use pipx, `pipx install .` is an alternative. Installation and updates may require network access; exporting sessions works offline.
 
-### Update from GitHub
+### Update sessionmd
 
-If you used the GitHub install command above, run this from any directory to get the latest commit on the default branch, even when the package version stays the same.
+For a uv tool installation, run this from any directory (no project initialization needed):
 
 ```sh
-uv tool upgrade sessionmd
+sessionmd update
 ```
+
+This is shorthand for `uv tool upgrade sessionmd`; use that command directly if your installed version predates `update`. It updates uv’s copy from its original install source, not your project’s archives. With the GitHub install command above, that means the latest commit on the default branch, even when the package version stays the same. For a pipx installation, use `pipx upgrade sessionmd` instead.
 
 If you installed with `uv tool install .` from a local copy, you can switch that installation to GitHub once, then use the upgrade command above for future updates.
 
@@ -83,9 +85,17 @@ By default, `sync` and `watch` keep **user prompts and final assistant replies**
 
 This mode uses Codex's final-answer phase or completion message, Pi's `stopReason: "stop"`, and Antigravity's completed text response without tool calls. An interrupted turn or older log without a recognizable final reply can show just the prompt. Switching modes rewrites the **same Markdown files**, not the native histories. On upgrade, the next sync uses the quieter default even for unchanged native logs. To keep the previous behavior, pass `--include-intermediate`; you can restore intermediate replies as long as their source still exists. For a running watcher, stop it and start it again in the desired mode.
 
-## Message timestamps
+## Reply settings and timestamps
 
-Headings are plain `## User` and `## Assistant` by default. Run `sessionmd sync --timestamps` to add the recorded time, for example `## Assistant — 2026-01-02 03:04:12 UTC`. This refreshes existing exports **in place** as well as new ones; it does not require new messages. Times are shown to the second in UTC, in either reply view. A missing or invalid time leaves the heading unchanged. An archive whose native history is gone is left alone.
+Assistant headings show the settings recorded for **that reply**, for example:
+
+```md
+## Assistant — Model: `example-model` — Thinking: `high`
+```
+
+Pi prefers the model reported by the response and the thinking level requested for that reply. If the requested level is absent, it uses the recorded provider effort. Older Pi replies fall back to setting changes on their own branch. Codex shows the model and reasoning effort from the turn context. Antigravity shows the planner step’s model and a separate level only if recorded. Missing fields are omitted, not inferred from model names or hidden reasoning. The next sync refreshes existing exports whose native logs are still available.
+
+Run `sessionmd sync --timestamps` to add the recorded time, for example `## Assistant — 2026-01-02 03:04:12 UTC`. This refreshes existing exports **in place** as well as new ones; it does not require new messages. Times are shown to the second in UTC, in either reply view. A missing or invalid time is omitted. An archive whose native history is gone is left alone.
 
 For a persistent preference in one project, set `"timestamps": true` in `<output>/.sessionmd/config.json`, then run `sync` or restart `watch`. `--timestamps` and `--no-timestamps` override this setting for a single sync or watcher, including `watch --detach`. Use `sync --dry-run --timestamps` to preview how many exports would change.
 

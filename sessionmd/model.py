@@ -24,6 +24,8 @@ class Message:
     is_final: bool = False
     tree_parent: int | str | None = None
     timestamp: datetime | None = None
+    model: str | None = None
+    thinking_level: str | None = None
 
 
 @dataclass
@@ -78,6 +80,13 @@ def required(value, label):
     if not isinstance(value, str) or not value.strip() or '\x00' in value:
         raise FormatError(f'missing or invalid {label}')
     return value
+
+
+def setting(value):
+    """Only short, printable identifiers can go into a Markdown heading/code span."""
+    if isinstance(value, str) and 0 < len(value) <= 256 and value.isprintable() and '`' not in value:
+        return value.strip() or None
+    return None
 
 
 def text_blocks(content, warnings):

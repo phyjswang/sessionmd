@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from ..model import FormatError, Message, Session, message_time, records, required
+from ..model import FormatError, Message, Session, message_time, records, required, setting
 
 from .discovery import entries, raise_error
 
@@ -77,6 +77,7 @@ def parse(path, owns, identity):
                     raise FormatError('missing or invalid assistant response')
                 if content.strip():
                     planner = Message('assistant', content, is_final=row.get('status') == 'DONE' and not row.get('tool_calls'),
+                                      model=setting(row.get('model')), thinking_level=setting(row.get('thinking_level')),
                                       timestamp=message_time(row.get('created_at')))
                     session.messages.append(planner)
     return session

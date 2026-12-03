@@ -45,6 +45,11 @@ def render(session, project, *, final_replies_only=True, timestamps=False):
     messages = final_dialogue(session.messages) if final_replies_only else session.messages
     for msg in messages:
         heading = '## ' + msg.role.capitalize()
+        if msg.role == 'assistant':
+            if msg.model:
+                heading += f' — Model: `{msg.model}`'
+            if msg.thinking_level:
+                heading += f' — Thinking: `{msg.thinking_level}`'
         if timestamps and msg.timestamp is not None:
             heading += f' — {msg.timestamp:%Y-%m-%d %H:%M:%S} UTC'
         if msg.label:

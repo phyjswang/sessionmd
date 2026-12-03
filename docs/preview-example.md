@@ -12,7 +12,7 @@ view: final-replies-only
 
 What is the oscillator energy spacing?
 
-## Assistant
+## Assistant — Model: `example-model` — Thinking: `high`
 
 For angular frequency $\omega$, the energy levels and their spacing are
 

@@ -1,6 +1,7 @@
 import argparse
 import json
 import math
+import os
 import re
 import sys
 
@@ -26,12 +27,15 @@ def arguments():
 To switch to the background, press Ctrl-C and restart with --detach.
 Run 'sessionmd watch --help' for all watcher options.
 
-For uv tool installs from GitHub, update with 'uv tool upgrade sessionmd'.
+Update the uv tool installation from any directory with 'sessionmd update'.
 
 Only attributable persisted dialogue is exported. See README for format limitations.""",
     )
     p.add_argument('--project', help='explicit project root (default: configured ancestor, Git root, then cwd)')
     subs = p.add_subparsers(dest='command', required=True)
+    subs.add_parser('update', help='upgrade the uv tool installation of sessionmd',
+                    description="Run 'uv tool upgrade sessionmd' using the original install source. "
+                                "No project is needed. Restart running watchers after upgrading.")
     for name, help_text in [('init', 'create private output and configure local Git exclusion'),
                             ('sync', 'backfill and update once'), ('watch', 'backfill then follow changes'),
                             ('status', 'show worker and last scan results'), ('stop', 'stop this detached watcher')]:
@@ -65,6 +69,11 @@ Only attributable persisted dialogue is exported. See README for format limitati
 def main():
     a = arguments()
     try:
+        if a.command == 'update':
+            try:
+                os.execlp('uv', 'uv', 'tool', 'upgrade', 'sessionmd')
+            except FileNotFoundError:
+                raise Problem("uv not found on PATH; update sessionmd with the tool you used to install it") from None
         root = root_for(a.project)
         config_error = False
         try:
