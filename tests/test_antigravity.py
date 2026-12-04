@@ -72,6 +72,23 @@ class Antigravity(Sandbox):
         self.assertIn('## Assistant\n\nThe norm is one.', text)
         self.assertNotRegex(text, 'HIDDEN|PRIVATE|SECRET|tool_calls')
 
+    def test_local_file_links_in_export(self):
+        path = self.log('one')
+        self.db('one', self.root)
+        link = '[`slide7.md`](file:///home/matlab/notes/slide7.md)'
+        other = ('[remote](file://server/notes/a) [web](https://example.org/a) '
+                 '[relative](notes/a) [ambiguous](file:////server/a) file:///notes/a')
+        example = '`[a](file:///notes/a)`\n\n```md\n' + link + '\n```'
+        content = '\n\n'.join([link, '[notes](<file://localhost/notes/a%20b.md#part> "Title")', other, example])
+        with path.open('a') as f:
+            f.write(json.dumps(dict(step_index=10, type='PLANNER_RESPONSE', source='MODEL',
+                                    status='DONE', content=content)) + '\n')
+        self.assertEqual(self.scan(), (1, 0))
+        out, = self.project.output.glob('antigravity/*.md')
+        self.assertIn('\n\n'.join(['[`slide7.md`](/home/matlab/notes/slide7.md)',
+                                   '[notes](</notes/a%20b.md#part> "Title")', other, example]), out.read_text())
+        self.assertEqual(self.scan(), (0, 0))
+
     def test_full_upgrade_does_not_duplicate_or_downgrade(self):
         self.db('one', self.root)
         short = self.log('one', 'transcript.jsonl')

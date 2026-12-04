@@ -138,7 +138,7 @@ Matching uses canonical paths and directory components. Descendants qualify, sim
 
 ## Reading math
 
-Prose `\(…\)` and `\[…\]` become dollar-delimited Markdown math. Code fences, inline/indented code, common escaped delimiters, existing math and currency are protected. This is a conservative normalizer, not a complete CommonMark/TeX parser. Relative links are preserved verbatim: because exports live in a provider subdirectory, some need resolving from the original cwd. No link following, attachment extraction, or automatic path rewriting.
+Prose `\(…\)` and `\[…\]` become dollar-delimited Markdown math. Code fences, inline/indented code, common escaped delimiters, existing math and currency are protected. This is a conservative normalizer, not a complete CommonMark/TeX parser. Relative links are preserved verbatim: because exports live in a provider subdirectory, some need resolving from the original cwd. In Antigravity message bodies, inline Markdown links such as `[slide7.md](file:///home/matlab/notes/slide7.md)` are exported as `[slide7.md](/home/matlab/notes/slide7.md)`. The path still belongs to the machine running `agy`: use a viewer that can open absolute paths on that filesystem. A web preview may instead resolve `/…` from the site root. No files are fetched or copied.
 
 [Preview a generated example](docs/preview-example.md): an inline omega, a two-line aligned equation with a fraction, and a literal Python snippet. The example is checked byte-for-byte against the renderer and visually confirmed in Suzuri's Markdown preview; rendering in other viewers depends on their math engine and supported macros.
 

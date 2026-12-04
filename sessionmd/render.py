@@ -5,7 +5,7 @@ from datetime import date
 
 import yaml
 
-from .math import normalize_math
+from .math import normalize_markdown
 from .model import final_dialogue
 
 
@@ -54,5 +54,5 @@ def render(session, project, *, final_replies_only=True, timestamps=False):
             heading += f' — {msg.timestamp:%Y-%m-%d %H:%M:%S} UTC'
         if msg.label:
             heading += ' — ' + msg.label
-        sections.extend((heading, normalize_math(msg.text)))
+        sections.extend((heading, normalize_markdown(msg.text, local_file_links=session.provider == 'antigravity')))
     return '\n\n'.join(sections) + '\n'

@@ -137,7 +137,8 @@ def visit(project, agent, path, store, summaries, sessions, cache, dry, final_re
     key = str(path)
     before = stamp(path)
     ident = agy_metadata.identity(store, path, summaries, project.mapping) if agent == 'antigravity' else None
-    signature = ['reader-v3', *before, *(ident or [])]
+    revision = 'reader-v4' if agent == 'antigravity' else 'reader-v3'
+    signature = [revision, *before, *(ident or [])]
     if unchanged(project, agent, cache.get(key, {}), signature, sessions, final_replies_only):
         return 0
     observation = {'stat': signature, 'owned': False}
