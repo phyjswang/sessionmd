@@ -1,12 +1,20 @@
 """Conservative Markdown prose normalization. Keep code examples literal."""
+import os
 import re
+from pathlib import Path
+from urllib.parse import unquote
 
 _FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
 _QUOTE = re.compile(r'^(?: {0,3}>[ \t]?)+')
 _TOKENS = re.compile(r'`+|\\[()\[\]]|\$+')
 _LINK_TOKENS = re.compile(_TOKENS.pattern + r'|\[|\]')
-# Remove only the local URI prefix, never producing a //host destination.
-_LOCAL_FILE = re.compile(r'\([ \t]*<?(?P<prefix>file://(?:localhost)?)(?=/(?!/))', re.I)
+_SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
+# Match only local file URIs, never producing a //host destination.
+_LOCAL_URI = re.compile(r'^file://(?:localhost)?(?=/(?!/))', re.I)
+_CM_ESCAPE = re.compile(r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\\\]^_`{|}~])')
+_OPT_WS = re.compile(r'[ \t]*(?:\r?\n[ \t]*)?')
+_REQ_WS = re.compile(r'(?:[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*)')
+_CM_PUNCT = set('!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')
 
 
 def _escaped(s, pos):
@@ -16,9 +24,162 @@ def _escaped(s, pos):
     return (start - pos) % 2 == 1
 
 
-def _prose(s, local_file_links):
+def _parse_link(s, pos):
+    if pos >= len(s) or s[pos] != '(':
+        return None
+    i = _OPT_WS.match(s, pos + 1).end()
+    if i >= len(s):
+        return None
+    if s[i] == '<':
+        start = i
+        j = i + 1
+        while j < len(s):
+            ch = s[j]
+            if ch in '<\r\n':
+                return None
+            if ch == '\\' and j + 1 < len(s) and s[j + 1] not in '\r\n':
+                j += 2
+                continue
+            if ch == '>':
+                raw, end, angle = s[i + 1:j], j + 1, True
+                break
+            j += 1
+        else:
+            return None
+    else:
+        start = j = i
+        depth = 0
+        while j < len(s):
+            ch = s[j]
+            if ord(ch) <= 0x20 or ch == '\x7f':
+                break
+            if ch == '\\' and j + 1 < len(s) and s[j + 1] in _CM_PUNCT:
+                j += 2
+                continue
+            if ch == '(':
+                depth += 1
+            elif ch == ')':
+                if depth == 0:
+                    break
+                depth -= 1
+            j += 1
+        if j == start or depth != 0:
+            return None
+        raw, end, angle = s[start:j], j, False
+    k = _OPT_WS.match(s, end).end()
+    if k < len(s) and s[k] == ')':
+        return start, end, raw, angle
+    ws = _REQ_WS.match(s, end)
+    if not ws:
+        return None
+    k = ws.end()
+    if k >= len(s) or s[k] not in '"\'(':
+        return None
+    close = ')' if s[k] == '(' else s[k]
+    k += 1
+    while k < len(s):
+        ch = s[k]
+        if ch == '\\' and k + 1 < len(s):
+            k += 2
+            continue
+        if close == ')' and ch == '(':
+            return None
+        if ch == close:
+            k = _OPT_WS.match(s, k + 1).end()
+            return (start, end, raw, angle) if k < len(s) and s[k] == ')' else None
+        k += 1
+    return None
+
+
+def _encode_link_path(path, angle):
+    unsafe = '<>\\#?%\x7f' if angle else '<>()\\#?%\x7f'
+    out = []
+    for ch in path:
+        code = ord(ch)
+        if (code < 0x20 if angle else code <= 0x20) or ch in unsafe:
+            out.append(''.join(f'%{b:02X}' for b in ch.encode('utf-8')))
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
+def _link_rewriter(local_file_links, cwd, output_dir, project_root):
+    if not local_file_links and not (cwd and output_dir):
+        return None
+    rebase = None
+    if cwd and output_dir:
+        try:
+            cwd_raw = Path(os.path.abspath(cwd))
+            cwd_resolved = Path(cwd).resolve()
+            out_resolved = Path(output_dir).resolve()
+            root_resolved = Path(project_root).resolve() if project_root is not None else cwd_resolved
+            boundary = root_resolved if cwd_resolved.is_relative_to(root_resolved) else cwd_resolved
+            rebase = (cwd_raw, cwd_resolved, out_resolved, boundary)
+        except OSError:
+            rebase = None
+    if not local_file_links and rebase is None:
+        return None
+
+    def resolve_existing(path_part, *, absolute):
+        if rebase is None:
+            return None
+        cwd_raw, cwd_resolved, out_resolved, boundary = rebase
+        decoded = unquote(_CM_ESCAPE.sub(r'\1', path_part))
+        if not decoded or '\x00' in decoded:
+            return None
+        trailing = decoded.endswith('/')
+        try:
+            if absolute:
+                norm = Path(os.path.normpath(decoded))
+                if norm.is_relative_to(cwd_raw):
+                    logical = cwd_resolved / norm.relative_to(cwd_raw)
+                elif norm.is_relative_to(boundary):
+                    logical = norm
+                else:
+                    parent = norm.parent.resolve()
+                    logical = parent / norm.name if norm.name else parent
+            else:
+                logical = Path(os.path.normpath(cwd_resolved / decoded))
+            if not logical.is_relative_to(boundary) or not logical.exists():
+                return None
+        except OSError:
+            return None
+        rel = Path(os.path.relpath(logical, out_resolved)).as_posix()
+        if trailing and not rel.endswith('/'):
+            rel += '/'
+        return rel
+
+    def rewrite(raw, angle):
+        if not raw:
+            return None
+        split = re.search(r'[?#]', raw)
+        path_part, suffix = (raw[:split.start()], raw[split.start():]) if split else (raw, '')
+        if not path_part:
+            return None
+        local = _LOCAL_URI.match(path_part)
+        if local:
+            rel = resolve_existing(path_part[local.end():], absolute=True)
+            if rel is not None:
+                dest = _encode_link_path(rel, angle) + suffix
+                return f'<{dest}>' if angle else dest
+            if local_file_links:
+                stripped = raw[local.end():]
+                return f'<{stripped}>' if angle else stripped
+            return None
+        if _SCHEME.match(path_part) or path_part.startswith('//'):
+            return None
+        rel = resolve_existing(path_part, absolute=path_part.startswith('/'))
+        if rel is None:
+            return None
+        dest = _encode_link_path(rel, angle) + suffix
+        return f'<{dest}>' if angle else dest
+
+    return rewrite
+
+
+def _prose(s, rewrite_link):
     # Mark code spans by equal-length runs; unmatched backticks are literal.
-    tokens = list((_LINK_TOKENS if local_file_links else _TOKENS).finditer(s))
+    tokens = list((_LINK_TOKENS if rewrite_link else _TOKENS).finditer(s))
     following = {}
     ends = {}
     later_close = set()
@@ -53,9 +214,14 @@ def _prose(s, local_file_links):
                         brackets += 1
                     elif brackets:
                         brackets -= 1
-                        dest = _LOCAL_FILE.match(s, m.end())
-                        if dest:
-                            edits.append((*dest.span('prefix'), ''))
+                        parsed = _parse_link(s, m.end())
+                        if parsed is not None:
+                            start, end, raw, angle = parsed
+                            replacement = rewrite_link(raw, angle)
+                            if replacement is not None and replacement != s[start:end]:
+                                edits.append((start, end, replacement))
+                                while i + 1 < len(tokens) and tokens[i + 1].start() < end:
+                                    i += 1
             elif t.startswith('$'):
                 opening = None
                 if dollar == t and m.start() and not s[m.start()-1].isspace():
@@ -88,7 +254,8 @@ def _prose(s, local_file_links):
     return ''.join(out) + s[pos:]
 
 
-def normalize_markdown(text, *, local_file_links=False):
+def normalize_markdown(text, *, local_file_links=False, cwd=None, output_dir=None, project_root=None):
+    rewrite_link = _link_rewriter(local_file_links, cwd, output_dir, project_root)
     out, prose = [], []
     fence = None
     fence_quote_depth = 0
@@ -96,7 +263,7 @@ def normalize_markdown(text, *, local_file_links=False):
 
     def flush():
         if prose:
-            out.append(_prose(''.join(prose), local_file_links))
+            out.append(_prose(''.join(prose), rewrite_link))
             prose.clear()
 
     for line in text.splitlines(keepends=True):

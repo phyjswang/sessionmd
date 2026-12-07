@@ -137,8 +137,7 @@ def visit(project, agent, path, store, summaries, sessions, cache, dry, final_re
     key = str(path)
     before = stamp(path)
     ident = agy_metadata.identity(store, path, summaries, project.mapping) if agent == 'antigravity' else None
-    revision = 'reader-v4' if agent == 'antigravity' else 'reader-v3'
-    signature = [revision, *before, *(ident or [])]
+    signature = ['reader-v5', *before, *(ident or [])]
     if unchanged(project, agent, cache.get(key, {}), signature, sessions, final_replies_only):
         return 0
     observation = {'stat': signature, 'owned': False}
@@ -160,7 +159,8 @@ def visit(project, agent, path, store, summaries, sessions, cache, dry, final_re
         return 0
     name = prior['file'] if prior else filename(session)
     dest = destination(project, agent, name, create=not dry)
-    data = render(session, project.root, final_replies_only=final_replies_only, timestamps=project.timestamps).encode('utf-8')
+    data = render(session, project.root, final_replies_only=final_replies_only, timestamps=project.timestamps,
+                  output_dir=dest.parent).encode('utf-8')
     exists = regular(dest)
     changed = not exists or dest.read_bytes() != data
     if exists and not prior:

@@ -29,7 +29,7 @@ def filename(session):
     return f'{day}--{slug}--{safe_id}.md'
 
 
-def render(session, project, *, final_replies_only=True, timestamps=False):
+def render(session, project, *, final_replies_only=True, timestamps=False, output_dir=None):
     meta = dict(provider=session.provider, session_id=session.native_id, project=project.name, cwd=session.cwd)
     if final_replies_only:
         meta['view'] = 'final-replies-only'
@@ -54,5 +54,6 @@ def render(session, project, *, final_replies_only=True, timestamps=False):
             heading += f' — {msg.timestamp:%Y-%m-%d %H:%M:%S} UTC'
         if msg.label:
             heading += ' — ' + msg.label
-        sections.extend((heading, normalize_markdown(msg.text, local_file_links=session.provider == 'antigravity')))
+        sections.extend((heading, normalize_markdown(msg.text, local_file_links=session.provider == 'antigravity',
+                                                     cwd=session.cwd, output_dir=output_dir, project_root=project)))
     return '\n\n'.join(sections) + '\n'
