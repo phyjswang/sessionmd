@@ -105,6 +105,18 @@ Run `sessionmd sync --timestamps` to add the recorded time, for example `## Assi
 
 For a persistent preference in one project, set `"timestamps": true` in `<output>/.sessionmd/config.json`, then run `sync` or restart `watch`. `--timestamps` and `--no-timestamps` override this setting for a single sync or watcher, including `watch --detach`. Use `sync --dry-run --timestamps` to preview how many exports would change.
 
+## Turn stats (Pi and Antigravity CLI)
+
+Run `sessionmd sync --turn-stats` to add a line beneath each completed reply where the log supports it:
+
+> Elapsed: 42s · Tokens: 18,240 in / 612 out · Tool calls: 3
+
+Pi measures from the user message to the final model call’s end (or its saved entry time on older logs), following only that branch. Antigravity labels the interval **To final step**: its transcript records when the final planner step was created, not when it finished. Neither interval includes time spent reading the answer afterward.
+
+Token counts sum recorded model calls, including tool-only calls. Input includes separately recorded cache reads and, for Pi, cache writes. If a call lacks usable input/output counts, the token pair is omitted rather than estimated. Tool calls count requests, not results; no arguments or tool output are shown. Intermediate messages and Codex exports stay unchanged.
+
+Stats are off by default. Set `"turn_stats": true` in the project config to keep them, or pass `--turn-stats` / `--no-turn-stats` to `sync`, `watch`, or `restart`. Switching the setting refreshes existing exports in place when their native logs are available.
+
 ## Configuration and ownership
 
 `--project PATH` wins; otherwise use the nearest configured ancestor, current Git worktree root, or current folder, in that order. `init` is repeatable. For a custom output directory it also creates a private `.sessionmd.json` locator in the project root. Run `init` **before** starting a worker. Edit `<output>/.sessionmd/config.json` and restart the watcher after changes:
@@ -113,6 +125,7 @@ For a persistent preference in one project, set `"timestamps": true` in `<output
 {
   "version": 1,
   "timestamps": false,
+  "turn_stats": false,
   "history_roots": {"pi": ["/data/agent-sessions/pi"]},
   "exclude": ["independent-experiment"],
   "antigravity_projects": {"native-conversation-id": "/data/research/my-project"}

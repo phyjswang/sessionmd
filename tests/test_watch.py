@@ -42,11 +42,12 @@ class Watch(Sandbox):
         worker_file = self.project.state / 'worker.json'
         old_token = json.loads(worker_file.read_text())['token']
 
-        self.cli('restart', '--detach', '--timestamps')
+        self.cli('restart', '--detach', '--timestamps', '--turn-stats')
         new = json.loads(worker_file.read_text())
         self.assertNotEqual(new['token'], old_token)
         self.assertTrue(new['detached'])
         self.assertTrue(new['settings']['final_replies_only'])
+        self.assertTrue(new['settings']['turn_stats'])
         until(lambda: ' UTC' in out.read_text())
         self.assertNotIn('First choose a basis.', out.read_text())
 

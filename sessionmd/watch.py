@@ -79,7 +79,7 @@ def watch(project, agents, interval, polling, token=None, *, final_replies_only=
                     observer = None
                     print('Notifications unavailable; using polling', file=sys.stderr, flush=True)
             settings = {'agents': list(agents), 'poll_interval': interval, 'poll_only': observer is None,
-                        'final_replies_only': final_replies_only, 'timestamps': project.timestamps}
+                        'final_replies_only': final_replies_only, 'timestamps': project.timestamps, 'turn_stats': project.turn_stats}
             save(worker_file, {'pid': os.getpid(), 'token': token_value, 'detached': token is not None,
                                'settings': settings})
             deadline = 0
@@ -117,6 +117,7 @@ def detach(project, args):
     cmd = [sys.executable, '-I', '-m', 'sessionmd', 'watch', '--project', str(project.root), '--agent', args.agent,
            '--poll-interval', str(args.poll_interval), '--worker-token', token]
     cmd.append('--timestamps' if project.timestamps else '--no-timestamps')
+    cmd.append('--turn-stats' if project.turn_stats else '--no-turn-stats')
     if args.poll_only:
         cmd.append('--poll-only')
     if not args.final_replies_only:

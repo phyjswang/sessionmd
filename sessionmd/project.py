@@ -79,6 +79,7 @@ class Project:
     excludes: list
     mapping: dict
     timestamps: bool = False
+    turn_stats: bool = False
 
     @property
     def state(self):
@@ -123,7 +124,8 @@ def project_at(root, setting=None, init=False, *, lifecycle_only=False):
     cfg = load(config)
     if cfg is None and not init:
         raise Problem('project not initialized; run sessionmd init')
-    empty = {'version': 1, 'history_roots': {}, 'exclude': [], 'antigravity_projects': {}, 'timestamps': False}
+    empty = {'version': 1, 'history_roots': {}, 'exclude': [], 'antigravity_projects': {},
+             'timestamps': False, 'turn_stats': False}
     cfg = empty if cfg is None else cfg
     if cfg.get('version') != 1:
         raise Problem('unsupported config version')
@@ -151,7 +153,10 @@ def project_at(root, setting=None, init=False, *, lifecycle_only=False):
     timestamps = cfg.get('timestamps', False)
     if not isinstance(timestamps, bool):
         raise Problem('timestamps must be true or false')
-    p = Project(root, output, stores, excludes, mapping, timestamps)
+    turn_stats = cfg.get('turn_stats', False)
+    if not isinstance(turn_stats, bool):
+        raise Problem('turn_stats must be true or false')
+    p = Project(root, output, stores, excludes, mapping, timestamps, turn_stats)
     if init:
         directory(root, relative(name) / '.sessionmd', create=True)
     private_dir(output)

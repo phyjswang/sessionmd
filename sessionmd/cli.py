@@ -49,6 +49,8 @@ Only attributable persisted dialogue is exported. See README for format limitati
             s.add_argument('--agent', choices=(*PROVIDERS, 'all'), default='all')
             s.add_argument('--timestamps', action=argparse.BooleanOptionalAction, default=None,
                            help='show recorded message times in UTC (default: project setting, initially off)')
+            s.add_argument('--turn-stats', action=argparse.BooleanOptionalAction, default=None,
+                           help='show recorded Pi and Antigravity turn stats (default: project setting, initially off)')
             view = s.add_mutually_exclusive_group()
             view.add_argument('--final-replies-only', action='store_true',
                               help='include user prompts and recognized final replies (default)')
@@ -90,6 +92,8 @@ def main():
             print(f'Configuration: {exc}', file=sys.stderr)
         if getattr(a, 'timestamps', None) is not None:
             project.timestamps = a.timestamps
+        if getattr(a, 'turn_stats', None) is not None:
+            project.turn_stats = a.turn_stats
         print(f'Project: {project.root}', flush=True)
         agents = PROVIDERS if getattr(a, 'agent', 'all') == 'all' else (a.agent,)
         if a.command == 'init':

@@ -60,7 +60,7 @@ def destination(project, provider, name, create=False):
     return parent / name
 
 
-def unchanged(project, agent, info, signature, sessions, final_replies_only):
+def unchanged(project, agent, info, signature, sessions, final_replies_only, turn_stats):
     if info.get('stat') != signature:
         return False
     eligible = project.owns(info['origin']) if info.get('origin') else False
@@ -70,7 +70,8 @@ def unchanged(project, agent, info, signature, sessions, final_replies_only):
         return True
     archive = sessions[info['id']]
     if (archive.get('final_replies_only', False) != final_replies_only
-            or archive.get('timestamps', False) != project.timestamps):
+            or archive.get('timestamps', False) != project.timestamps
+            or archive.get('turn_stats', False) != turn_stats):
         return False
     dest = destination(project, agent, archive['file'])
     return regular(dest) and archive['output_stat'] == stamp(dest)
@@ -138,7 +139,8 @@ def visit(project, agent, path, store, summaries, sessions, cache, dry, final_re
     before = stamp(path)
     ident = agy_metadata.identity(store, path, summaries, project.mapping) if agent == 'antigravity' else None
     signature = ['reader-v5', *before, *(ident or [])]
-    if unchanged(project, agent, cache.get(key, {}), signature, sessions, final_replies_only):
+    turn_stats = project.turn_stats and agent in ('pi', 'antigravity')
+    if unchanged(project, agent, cache.get(key, {}), signature, sessions, final_replies_only, turn_stats):
         return 0
     observation = {'stat': signature, 'owned': False}
 
@@ -160,7 +162,7 @@ def visit(project, agent, path, store, summaries, sessions, cache, dry, final_re
     name = prior['file'] if prior else filename(session)
     dest = destination(project, agent, name, create=not dry)
     data = render(session, project.root, final_replies_only=final_replies_only, timestamps=project.timestamps,
-                  output_dir=dest.parent).encode('utf-8')
+                  turn_stats=turn_stats, output_dir=dest.parent).encode('utf-8')
     exists = regular(dest)
     changed = not exists or dest.read_bytes() != data
     if exists and not prior:
@@ -170,7 +172,8 @@ def visit(project, agent, path, store, summaries, sessions, cache, dry, final_re
     if ident and ident != agy_metadata.identity(store, path, agy_metadata.index(store), project.mapping):
         raise Problem('Antigravity origin changed during conversion; retry next scan')
     record = {'file': name, 'source': key, 'cwd': session.cwd, 'messages': len(session.messages),
-              'final_replies_only': final_replies_only, 'timestamps': project.timestamps, 'warnings': session.warnings}
+              'final_replies_only': final_replies_only, 'timestamps': project.timestamps, 'turn_stats': turn_stats,
+              'warnings': session.warnings}
     if changed and not dry:
         if not prior:
             key_hash = hashlib.sha256(session.native_id.encode()).hexdigest()

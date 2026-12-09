@@ -29,7 +29,21 @@ def filename(session):
     return f'{day}--{slug}--{safe_id}.md'
 
 
-def render(session, project, *, final_replies_only=True, timestamps=False, output_dir=None):
+def stats_line(stats, provider):
+    parts = []
+    if stats.started is not None and stats.ended is not None and stats.ended >= stats.started:
+        seconds = f'{(stats.ended - stats.started).total_seconds():.1f}'.removesuffix('.0')
+        label = 'To final step' if provider == 'antigravity' else 'Elapsed'
+        parts.append(f'{label}: {seconds}s')
+    if stats.tokens is not None:
+        incoming, outgoing = stats.tokens
+        parts.append(f'Tokens: {incoming:,} in / {outgoing:,} out')
+    if stats.calls is not None:
+        parts.append(f'Tool calls: {stats.calls}')
+    return ' · '.join(parts)
+
+
+def render(session, project, *, final_replies_only=True, timestamps=False, turn_stats=False, output_dir=None):
     meta = dict(provider=session.provider, session_id=session.native_id, project=project.name, cwd=session.cwd)
     if final_replies_only:
         meta['view'] = 'final-replies-only'
@@ -54,6 +68,10 @@ def render(session, project, *, final_replies_only=True, timestamps=False, outpu
             heading += f' — {msg.timestamp:%Y-%m-%d %H:%M:%S} UTC'
         if msg.label:
             heading += ' — ' + msg.label
-        sections.extend((heading, normalize_markdown(msg.text, local_file_links=session.provider == 'antigravity',
-                                                     cwd=session.cwd, output_dir=output_dir, project_root=project)))
+        sections.append(heading)
+        if turn_stats and msg.is_final and msg.stats is not None:
+            if line := stats_line(msg.stats, session.provider):
+                sections.append('> ' + line)
+        sections.append(normalize_markdown(msg.text, local_file_links=session.provider == 'antigravity',
+                                           cwd=session.cwd, output_dir=output_dir, project_root=project))
     return '\n\n'.join(sections) + '\n'

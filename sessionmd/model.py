@@ -16,6 +16,22 @@ class FormatError(Problem):
     pass
 
 
+@dataclass(frozen=True)
+class TurnStats:
+    started: datetime | None
+    ended: datetime | None = None
+    tokens: tuple[int, int] | None = (0, 0)
+    calls: int | None = 0
+
+    def record(self, ended, calls, inputs, output):
+        """Return a branch-local snapshot. Never report a partial token sum."""
+        tokens = None
+        if self.tokens is not None and all(type(n) is int and n >= 0 for n in (*inputs, output)):
+            tokens = self.tokens[0] + sum(inputs), self.tokens[1] + output
+        calls = None if self.calls is None or calls is None else self.calls + calls
+        return TurnStats(self.started, ended, tokens, calls)
+
+
 @dataclass
 class Message:
     role: str
@@ -26,6 +42,7 @@ class Message:
     timestamp: datetime | None = None
     model: str | None = None
     thinking_level: str | None = None
+    stats: TurnStats | None = None
 
 
 @dataclass
@@ -40,8 +57,8 @@ class Session:
     branched: bool = False
 
 
-# Drop fractional seconds for display; this also accepts RFC 3339 nanoseconds on Python 3.10.
-_ISO_TIME = re.compile(r'(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:[0-5]\d)')
+# Normalize fractional seconds for Python 3.10; headings still display whole seconds.
+_ISO_TIME = re.compile(r'(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:[0-5]\d)')
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -49,13 +66,15 @@ def message_time(iso, *, epoch_ms=None):
     """Return a recorded UTC time, never the export time or an assumed local timezone."""
     if type(epoch_ms) is int:
         try:
-            return _EPOCH + timedelta(seconds=epoch_ms // 1000)
+            return _EPOCH + timedelta(milliseconds=epoch_ms)
         except OverflowError:
             pass  # Pi may still have a usable timestamp on the enclosing entry.
     match = _ISO_TIME.fullmatch(iso) if isinstance(iso, str) else None
     if match:
         try:
-            return datetime.fromisoformat(match[1] + match[2].replace('Z', '+00:00')).astimezone(timezone.utc)
+            fraction = (match[2] or '')[:6].ljust(6, '0')
+            zone = match[3].replace('Z', '+00:00')
+            return datetime.fromisoformat(match[1] + '.' + fraction + zone).astimezone(timezone.utc)
         except (ValueError, OverflowError):
             pass
     return None

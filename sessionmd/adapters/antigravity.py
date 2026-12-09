@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from ..model import FormatError, Message, Session, message_time, records, required, setting
+from ..model import FormatError, Message, Session, TurnStats, message_time, records, required, setting
 
 from .discovery import entries, raise_error
 
@@ -46,10 +46,13 @@ def parse(path, owns, identity):
     session = Session('antigravity', sid, cwd, None)
     last_step = -1
     planner = None
+    turn = None
     for row in records(path):
         step = row.get('step_index')
         if type(step) is not int or step <= last_step:
             raise FormatError('ambiguous Antigravity step order')
+        if step != last_step + 1:
+            turn = None  # Missing steps may include a prompt or model call.
         last_step = step
         if session.created_at is None:
             session.created_at = row.get('created_at')
@@ -65,12 +68,22 @@ def parse(path, owns, identity):
             elif '<ADDITIONAL_METADATA>' in text:
                 raise FormatError('unrecognized Antigravity user request wrapper')
             planner = None
-            session.messages.append(Message('user', text, timestamp=message_time(row.get('created_at'))))
+            turn = TurnStats(message_time(row.get('created_at')))
+            session.messages.append(Message('user', text, timestamp=turn.started))
         elif row.get('type') == 'PLANNER_RESPONSE' and row.get('source') == 'MODEL':
             # A later planner step in the same turn supersedes the candidate,
             # even when the new step is tool-only or still in progress.
             if planner is not None:
                 planner.is_final = False
+            recorded = message_time(row.get('created_at'))
+            if turn is not None:
+                calls = row.get('tool_calls', [])
+                count = len(calls) if isinstance(calls, list) else None
+                truncated = row.get('truncated_fields')
+                if isinstance(truncated, list) and 'tool_calls' in truncated:
+                    count = None
+                turn = turn.record(recorded, count, (row.get('input_tokens'), row.get('cache_read_tokens', 0)),
+                                   row.get('output_tokens'))
             content = row.get('content')
             if content is not None:
                 if not isinstance(content, str) or '\x00' in content:
@@ -78,6 +91,8 @@ def parse(path, owns, identity):
                 if content.strip():
                     planner = Message('assistant', content, is_final=row.get('status') == 'DONE' and not row.get('tool_calls'),
                                       model=setting(row.get('model')), thinking_level=setting(row.get('thinking_level')),
-                                      timestamp=message_time(row.get('created_at')))
+                                      timestamp=recorded)
+                    if planner.is_final:
+                        planner.stats = turn
                     session.messages.append(planner)
     return session
